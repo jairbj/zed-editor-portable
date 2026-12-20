@@ -114,6 +114,8 @@ jobs:
   build:
     name: Package ${{ matrix.arch }}
     needs: test
+    # A skipped check job would otherwise skip this job even after unit tests succeed.
+    if: always() && needs.test.result == 'success'
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -176,9 +178,14 @@ jobs:
     name: Publish GitHub Release
     needs: [test, build]
     if: >
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_dispatch' && github.event.inputs.publish_release == 'true') ||
-      github.event_name == 'schedule'
+      always() &&
+      needs.test.result == 'success' &&
+      needs.build.result == 'success' &&
+      (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'workflow_dispatch' && github.event.inputs.publish_release == 'true') ||
+        github.event_name == 'schedule'
+      )
     runs-on: ubuntu-latest
     permissions:
       contents: write
