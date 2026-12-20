@@ -34,12 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
-        with:
-          # Check out the PR branch by name. The default merge commit ref can be
-          # missing on a newly opened pull request, and a raw SHA is treated as
-          # a branch or tag name by actions/checkout.
-          ref: ${{ github.head_ref || github.ref_name }}
+        uses: actions/checkout@v7
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -64,9 +59,7 @@ jobs:
         arch: [x86_64, aarch64]
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.head_ref || github.ref_name }}
+        uses: actions/checkout@v7
 
       - name: Set up Python
         uses: actions/setup-python@v5
