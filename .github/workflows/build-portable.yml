@@ -5,6 +5,9 @@ on:
   push:
     branches:
       - main
+  schedule:
+    # Daily at 06:17 UTC. GitHub starts scheduled runs from the default branch.
+    - cron: "17 6 * * *"
   workflow_dispatch:
     inputs:
       version:
@@ -34,8 +37,62 @@ permissions:
   contents: read
 
 jobs:
+  check:
+    name: Check latest stable release
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    outputs:
+      already_published: ${{ steps.published.outputs.already_published }}
+      official_version: ${{ steps.published.outputs.official_version }}
+      portable_version: ${{ steps.published.outputs.portable_version }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Resolve latest stable Zed release
+        id: resolve
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          official_version="$(python scripts/build_portable.py --version latest --print-official-version)"
+          portable_version="$(python scripts/build_portable.py --version latest --print-portable-version)"
+          echo "official_version=$official_version" >> "$GITHUB_OUTPUT"
+          echo "portable_version=$portable_version" >> "$GITHUB_OUTPUT"
+          echo "Latest stable official version: $official_version"
+          echo "Portable version: $portable_version"
+
+      - name: Check whether that stable version is already published
+        id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OFFICIAL_VERSION: ${{ steps.resolve.outputs.official_version }}
+          PORTABLE_VERSION: ${{ steps.resolve.outputs.portable_version }}
+        run: |
+          set -euo pipefail
+          tags="$(gh release list --limit 200 --json tagName --jq '.[].tagName')"
+          already_published="$(printf '%s\n' "$tags" | python scripts/build_portable.py --covers-official "$OFFICIAL_VERSION")"
+          echo "already_published=$already_published" >> "$GITHUB_OUTPUT"
+          echo "official_version=$OFFICIAL_VERSION" >> "$GITHUB_OUTPUT"
+          echo "portable_version=$PORTABLE_VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$already_published" = "true" ]; then
+            echo "Latest stable Zed $OFFICIAL_VERSION is already published; skipping build."
+          else
+            echo "Latest stable Zed $OFFICIAL_VERSION is not published yet."
+          fi
+
   test:
     name: Unit tests
+    needs: check
+    if: >
+      always() &&
+      (needs.check.result == 'skipped' ||
+       (needs.check.result == 'success' && needs.check.outputs.already_published != 'true'))
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -57,6 +114,8 @@ jobs:
   build:
     name: Package ${{ matrix.arch }}
     needs: test
+    # A skipped check job would otherwise skip this job even after unit tests succeed.
+    if: always() && needs.test.result == 'success'
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -119,8 +178,14 @@ jobs:
     name: Publish GitHub Release
     needs: [test, build]
     if: >
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_dispatch' && github.event.inputs.publish_release == 'true')
+      always() &&
+      needs.test.result == 'success' &&
+      needs.build.result == 'success' &&
+      (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'workflow_dispatch' && github.event.inputs.publish_release == 'true') ||
+        github.event_name == 'schedule'
+      )
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -172,11 +237,17 @@ jobs:
             printf 'checksums: %s\n' "${checksums[*]-}" >&2
             exit 1
           fi
+          official_version="${PORTABLE_VERSION%.*}"
+          tags="$(gh release list --limit 200 --json tagName --jq '.[].tagName')"
+          already_published="$(printf '%s\n' "$tags" | python scripts/build_portable.py --covers-official "$official_version")"
+          if [ "$already_published" = "true" ]; then
+            echo "Official Zed $official_version is already published; leaving existing releases unchanged."
+            exit 0
+          fi
           if gh release view "$PORTABLE_VERSION" >/dev/null 2>&1; then
             echo "Release $PORTABLE_VERSION already exists; leaving it unchanged."
             exit 0
           fi
-          official_version="${PORTABLE_VERSION%.*}"
           notes="$(printf '%s\n' \
             "Portable Windows packages of official Zed ${official_version}." \
             "" \

@@ -34,5 +34,6 @@ Outputs go to `dist/`.
 
 - Pull requests build packages and do not publish a release.
 - A push to `main` publishes a GitHub Release tagged with the portable version, such as `1.33.0.0`.
+- A daily schedule at 06:17 UTC looks up the latest stable official Zed release only. Drafts, prereleases, preview, and nightly builds are rejected. If that stable version is not already published as a portable release, the workflow builds both Windows zips and publishes them with the extra digit from [`portable-build`](portable-build). If a portable release for that official version already exists, the scheduled run stops without rebuilding. GitHub starts scheduled runs only after this workflow is on the default branch.
 - A manual run can publish when **Publish a GitHub Release** is enabled. GitHub allows that only after this workflow is on the default branch.
 - If that portable version already exists, the workflow leaves the release unchanged.

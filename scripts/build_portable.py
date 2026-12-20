@@ -77,6 +77,7 @@ REQUIRED_FILES = {
 }
 INSTALL_PREFIXES = ("app", "code$GetInstallDir", "{app}")
 OFFICIAL_VERSION_RE = re.compile(r"^v?(\d+\.\d+\.\d+)$")
+PORTABLE_RELEASE_TAG_RE = re.compile(r"^(\d+\.\d+\.\d+)\.\d+$")
 USER_AGENT = "zed-editor-portable-build"
 
 
@@ -109,6 +110,26 @@ def portable_version(official_version: str, portable_build: int) -> str:
     if portable_build < 0:
         raise BuildError("Portable build number must be 0 or greater")
     return f"{normalize_official_version(official_version)}.{portable_build}"
+
+
+def official_version_from_portable_tag(tag: str) -> str | None:
+    match = PORTABLE_RELEASE_TAG_RE.fullmatch(tag.strip())
+    if not match:
+        return None
+    return match.group(1)
+
+
+def portable_release_covers_official(tag: str, official_version: str) -> bool:
+    return official_version_from_portable_tag(tag) == normalize_official_version(
+        official_version
+    )
+
+
+def any_portable_release_covers_official(
+    tags: list[str], official_version: str
+) -> bool:
+    official = normalize_official_version(official_version)
+    return any(portable_release_covers_official(tag, official) for tag in tags)
 
 
 def read_default_portable_build(repo_root: Path = REPO_ROOT) -> int:
@@ -166,6 +187,10 @@ def download_file(url: str, destination: Path) -> None:
         raise
 
 
+def is_stable_release(release: dict[str, Any]) -> bool:
+    return not release.get("draft") and not release.get("prerelease")
+
+
 def resolve_release(version: str) -> dict[str, Any]:
     if version.strip().lower() == "latest":
         release = http_get_json(f"{GITHUB_API}/repos/{UPSTREAM_REPO}/releases/latest")
@@ -174,7 +199,7 @@ def resolve_release(version: str) -> dict[str, Any]:
         release = http_get_json(
             f"{GITHUB_API}/repos/{UPSTREAM_REPO}/releases/tags/v{official}"
         )
-    if release.get("draft") or release.get("prerelease"):
+    if not is_stable_release(release):
         raise BuildError(
             f"Release {release.get('tag_name')} is a draft or prerelease; "
             "this project packages stable official releases only"
@@ -451,6 +476,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Print only the portable version for the selected official release.",
     )
     parser.add_argument(
+        "--print-official-version",
+        action="store_true",
+        help="Print only the official stable version for the selected release.",
+    )
+    parser.add_argument(
+        "--covers-official",
+        metavar="OFFICIAL_VERSION",
+        help=(
+            "Read portable release tags from stdin and print true if any tag "
+            "already covers OFFICIAL_VERSION, otherwise false."
+        ),
+    )
+    parser.add_argument(
         "--keep-work",
         action="store_true",
         help="Keep temporary extraction directories.",
@@ -466,6 +504,11 @@ def main(argv: list[str] | None = None) -> int:
             if args.portable_build is not None
             else read_default_portable_build()
         )
+        if args.covers_official:
+            tags = [line.strip() for line in sys.stdin if line.strip()]
+            covered = any_portable_release_covers_official(tags, args.covers_official)
+            print("true" if covered else "false")
+            return 0
         release = resolve_release(args.version)
         portable = portable_version(release["official_version"], portable_build)
         arches = ["x86_64", "aarch64"] if args.arch == "all" else [args.arch]
@@ -486,6 +529,9 @@ def main(argv: list[str] | None = None) -> int:
                 for arch in arches
             },
         }
+        if args.print_official_version:
+            print(release["official_version"])
+            return 0
         if args.print_portable_version:
             print(portable)
             return 0

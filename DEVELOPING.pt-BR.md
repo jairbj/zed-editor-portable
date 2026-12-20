@@ -34,5 +34,6 @@ O workflow [`.github/workflows/build-portable.yml`](.github/workflows/build-port
 
 - Pull requests geram os pacotes e não publicam release.
 - Um push para `main` publica uma GitHub Release com a versão portátil, como `1.33.0.0`.
+- Um agendamento diário às 06:17 UTC consulta somente a release estável mais recente do Zed oficial. Rascunhos, pré-lançamentos, preview e nightly são recusados. Se essa versão estável ainda não tiver uma release portátil publicada, o workflow gera os dois zips de Windows e os publica com o dígito extra de [`portable-build`](portable-build). Se já existir uma release portátil para aquela versão oficial, a execução agendada para sem reconstruir. O GitHub só inicia execuções agendadas depois que este workflow estiver no branch padrão.
 - Uma execução manual pode publicar quando **Publish a GitHub Release** estiver ativado. O GitHub só permite isso depois que este workflow estiver no branch padrão.
 - Se aquela versão portátil já existir, o workflow não altera a release.
