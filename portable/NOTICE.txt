@@ -1,0 +1,22 @@
+Zed Editor Portable
+===================
+
+This package redistributes unmodified official Zed editor binaries extracted
+from the official Windows installer published by Zed Industries.
+
+Zed is developed by Zed Industries:
+  https://zed.dev/
+  https://github.com/zed-industries/zed
+
+Zed is licensed under the GNU General Public License version 3 or later,
+with additional licenses for some components. Corresponding source code for
+the official release used to build this package is available from:
+
+  https://github.com/zed-industries/zed/releases
+
+This portable packaging project is unofficial and is not affiliated with
+Zed Industries.
+
+Launch Zed with zed-portable.cmd so settings, extensions, and logs stay in
+the local data\ folder. Directly starting Zed.exe uses the normal per-user
+Windows profile locations.

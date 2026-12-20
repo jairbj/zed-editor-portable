@@ -1,0 +1,110 @@
+name: Build portable Windows package
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Official Zed version (for example 1.33.0) or latest
+        required: true
+        default: latest
+      portable_build:
+        description: Extra portable build digit. Leave empty to use the portable-build file.
+        required: false
+        default: ""
+      arch:
+        description: Windows architecture to package
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - x86_64
+          - aarch64
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Dry-run latest official release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/build_portable.py --version latest --arch all --dry-run
+
+  build:
+    name: Package ${{ matrix.arch }}
+    needs: test
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Skip architecture when workflow_dispatch requested a single arch
+        id: select
+        shell: pwsh
+        run: |
+          $requested = "${{ github.event.inputs.arch }}"
+          if (-not $requested) { $requested = "all" }
+          $arch = "${{ matrix.arch }}"
+          if ($requested -ne "all" -and $requested -ne $arch) {
+            Write-Output "skip=true" >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Output "skip=false" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Build portable package
+        if: steps.select.outputs.skip != 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $version = "${{ github.event.inputs.version }}"
+          if (-not $version) { $version = "latest" }
+          $portableBuild = "${{ github.event.inputs.portable_build }}"
+          $buildArgs = @(
+            "scripts/build_portable.py",
+            "--version", $version,
+            "--arch", "${{ matrix.arch }}",
+            "--out", "dist"
+          )
+          if ($portableBuild) {
+            $buildArgs += @("--portable-build", $portableBuild)
+          }
+          python @buildArgs
+
+      - name: Upload portable artifact
+        if: steps.select.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: zed-portable-${{ matrix.arch }}
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
