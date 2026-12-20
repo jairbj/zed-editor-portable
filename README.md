@@ -50,7 +50,7 @@ zed-portable-1.33.0.0-windows-aarch64.zip
 4. Unpack the Inno Setup payload with a pinned [innoextract](https://github.com/crazy-max/innoextract) 1.13.0 build, which supports the Inno Setup 6.4.3 format used by current Zed installers.
 5. Merge the installer's `{app}` and install-directory files into one tree, matching a normal Zed installation layout.
 6. Check that the required binaries are present and that `Zed.exe` matches the requested architecture.
-7. Add portable launchers, a default `data/config/settings.json` with `"auto_update": false`, `VERSION.txt`, and `NOTICE.txt`.
+7. Add portable launchers, a default `data/config/settings.json` with `"auto_update": false`, `VERSION.txt`, `NOTICE.txt`, and the Zed license files.
 8. Write the zip archive and a `.sha256` checksum file.
 
 The official binaries are redistributed unmodified. This project is unofficial and is not affiliated with Zed Industries.
@@ -99,8 +99,21 @@ The workflow [`.github/workflows/build-portable.yml`](.github/workflows/build-po
 - runs unit tests and a dry-run on Ubuntu
 - builds x86_64 and aarch64 portable zips on `windows-latest`
 - uploads the zip files as workflow artifacts
+- publishes a GitHub Release after a successful build on `main`, or after a manual run with **Publish a GitHub Release** enabled
 
-It runs on pull requests, pushes to `main`, and manual dispatch. Manual runs can choose the official version, architecture, and portable build digit. The workflow does not create GitHub Releases or git tags.
+It runs on pull requests, pushes to `main`, and manual dispatch. Pull requests build the packages and do not publish a release. Manual runs can choose the official version, architecture, and portable build digit.
+
+### GitHub Releases
+
+Published packages appear on this repository's [Releases](https://github.com/jairbj/zed-editor-portable/releases) page.
+
+- The release tag and title use the portable version, for example `1.33.0.0`.
+- Each release attaches the x86_64 and aarch64 zip archives and their `.sha256` checksum files.
+- A push to `main` publishes the latest official Zed version using the extra digit in [`portable-build`](portable-build).
+- A manual **workflow_dispatch** run publishes only when `publish_release` is enabled. Use that to package a specific official version or a later rebuild such as `1.33.0.1`.
+- If a release with that portable version already exists, the workflow leaves it unchanged. Increment `portable-build` or pass a new `--portable-build` value to publish another package of the same official version.
+
+GitHub can start `workflow_dispatch` only after this workflow file is on the default branch. Until then, pushes to `main` after merge are the automatic publish path.
 
 ## Use a portable package
 
@@ -126,4 +139,10 @@ python -m unittest discover -s tests -v
 
 ## License
 
-Zed itself remains under the licenses published by Zed Industries, including GPL-3.0-or-later for the editor. See the upstream repository and the `NOTICE.txt` file inside each portable package.
+This repository keeps Zed's original license terms. Zed source code is licensed primarily under GPL-3.0-or-later, with Apache-2.0 components where marked.
+
+- [`LICENSE`](LICENSE) summarizes those terms and the upstream copyright notice
+- [`LICENSE-GPL`](LICENSE-GPL) is the GNU General Public License version 3 from [zed-industries/zed](https://github.com/zed-industries/zed/blob/main/LICENSE-GPL)
+- [`LICENSE-APACHE`](LICENSE-APACHE) is the Apache License 2.0 text and `Copyright 2022 - 2025 Zed Industries, Inc.` notice from [zed-industries/zed](https://github.com/zed-industries/zed/blob/main/LICENSE-APACHE)
+
+Each portable package includes the same license files and a `NOTICE.txt`. This project is unofficial and is not affiliated with Zed Industries.

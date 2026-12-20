@@ -310,6 +310,11 @@ def copy_portable_overlay(payload_dir: Path, official_version: str, portable: st
         f"upstream=https://github.com/{UPSTREAM_REPO}/releases/tag/v{official_version}\n"
     )
     (payload_dir / "VERSION.txt").write_text(version_text, encoding="utf-8")
+    for license_name in ("LICENSE", "LICENSE-GPL", "LICENSE-APACHE"):
+        source = REPO_ROOT / license_name
+        if not source.is_file():
+            raise BuildError(f"Missing license file: {source}")
+        shutil.copy2(source, payload_dir / license_name)
 
 
 def make_zip(payload_dir: Path, zip_path: Path, root_name: str) -> None:
@@ -441,6 +446,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Resolve the release and print the build plan without downloading.",
     )
     parser.add_argument(
+        "--print-portable-version",
+        action="store_true",
+        help="Print only the portable version for the selected official release.",
+    )
+    parser.add_argument(
         "--keep-work",
         action="store_true",
         help="Keep temporary extraction directories.",
@@ -476,6 +486,9 @@ def main(argv: list[str] | None = None) -> int:
                 for arch in arches
             },
         }
+        if args.print_portable_version:
+            print(portable)
+            return 0
         log(json.dumps(plan, indent=2))
         if args.dry_run:
             missing = [

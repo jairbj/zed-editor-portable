@@ -9,8 +9,10 @@ Zed is developed by Zed Industries:
   https://github.com/zed-industries/zed
 
 Zed is licensed under the GNU General Public License version 3 or later,
-with additional licenses for some components. Corresponding source code for
-the official release used to build this package is available from:
+with Apache-2.0 components where marked. The license texts are included in
+this package as LICENSE, LICENSE-GPL, and LICENSE-APACHE. Corresponding
+source code for the official release used to build this package is available
+from:
 
   https://github.com/zed-industries/zed/releases
 

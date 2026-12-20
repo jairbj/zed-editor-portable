@@ -1,0 +1,21 @@
+Zed Editor Portable redistributes official Zed editor binaries and includes
+packaging files for that redistribution.
+
+Zed source code is licensed primarily under the GNU General Public License
+version 3 or later (GPL-3.0-or-later), with Apache License 2.0 components
+where marked. Those are the same license terms published by Zed Industries
+at https://github.com/zed-industries/zed.
+
+The full license texts from the upstream Zed repository are included here:
+
+- LICENSE-GPL — GNU General Public License, version 3
+- LICENSE-APACHE — Apache License, Version 2.0, including the upstream
+  copyright notice:
+
+    Copyright 2022 - 2025 Zed Industries, Inc.
+
+Corresponding source code for an official Zed release is available from:
+https://github.com/zed-industries/zed
+
+This portable packaging project is unofficial and is not affiliated with
+Zed Industries.

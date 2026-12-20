@@ -32,6 +32,13 @@ class VersionTests(unittest.TestCase):
     def test_default_portable_build_file_is_zero(self) -> None:
         self.assertEqual(build_portable.read_default_portable_build(ROOT), 0)
 
+    def test_print_portable_version_flag_is_accepted(self) -> None:
+        args = build_portable.parse_args(
+            ["--version", "1.33.0", "--print-portable-version"]
+        )
+        self.assertTrue(args.print_portable_version)
+        self.assertEqual(args.version, "1.33.0")
+
 
 class LayoutTests(unittest.TestCase):
     def test_flatten_merges_inno_install_prefixes(self) -> None:
@@ -53,6 +60,26 @@ class LayoutTests(unittest.TestCase):
             self.assertTrue((payload_dir / "Zed.exe").is_file())
             self.assertTrue((payload_dir / "bin" / "zed.exe").is_file())
             self.assertTrue((payload_dir / "tools" / "auto_update_helper.exe").is_file())
+
+
+class LicenseAndOverlayTests(unittest.TestCase):
+    def test_repository_keeps_zed_license_files(self) -> None:
+        gpl = (ROOT / "LICENSE-GPL").read_text(encoding="utf-8")
+        apache = (ROOT / "LICENSE-APACHE").read_text(encoding="utf-8")
+        license_notice = (ROOT / "LICENSE").read_text(encoding="utf-8")
+        self.assertIn("GNU GENERAL PUBLIC LICENSE", gpl)
+        self.assertIn("Copyright 2022 - 2025 Zed Industries, Inc.", apache)
+        self.assertIn("GPL-3.0-or-later", license_notice)
+        self.assertIn("LICENSE-GPL", license_notice)
+        self.assertIn("LICENSE-APACHE", license_notice)
+
+    def test_portable_overlay_includes_license_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            payload_dir = Path(tmp) / "payload"
+            payload_dir.mkdir()
+            build_portable.copy_portable_overlay(payload_dir, "1.33.0", "1.33.0.0")
+            for name in ("LICENSE", "LICENSE-GPL", "LICENSE-APACHE", "NOTICE.txt"):
+                self.assertTrue((payload_dir / name).is_file(), name)
 
 
 if __name__ == "__main__":
