@@ -1,0 +1,198 @@
+name: Build portable Windows package
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Official Zed version (for example 1.33.0) or latest
+        required: true
+        default: latest
+      portable_build:
+        description: Extra portable build digit. Leave empty to use the portable-build file.
+        required: false
+        default: ""
+      arch:
+        description: Windows architecture to package
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - x86_64
+          - aarch64
+      publish_release:
+        description: Publish a GitHub Release with the portable zips after a successful build
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Dry-run latest official release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/build_portable.py --version latest --arch all --dry-run
+
+  build:
+    name: Package ${{ matrix.arch }}
+    needs: test
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Skip architecture when workflow_dispatch requested a single arch
+        id: select
+        shell: pwsh
+        run: |
+          $publish = "${{ github.event.inputs.publish_release }}"
+          $requested = "${{ github.event.inputs.arch }}"
+          if (-not $requested) { $requested = "all" }
+          $arch = "${{ matrix.arch }}"
+          if ($publish -ne "true" -and $requested -ne "all" -and $requested -ne $arch) {
+            Write-Output "skip=true" >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Output "skip=false" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Build portable package
+        if: steps.select.outputs.skip != 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $version = "${{ github.event.inputs.version }}"
+          if (-not $version) { $version = "latest" }
+          $portableBuild = "${{ github.event.inputs.portable_build }}"
+          $buildArgs = @(
+            "scripts/build_portable.py",
+            "--version", $version,
+            "--arch", "${{ matrix.arch }}",
+            "--out", "dist"
+          )
+          if ($portableBuild) {
+            $buildArgs += @("--portable-build", $portableBuild)
+          }
+          python @buildArgs
+
+      - name: Upload portable artifact
+        if: steps.select.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: zed-portable-${{ matrix.arch }}
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [test, build]
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.publish_release == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download portable artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Resolve portable release version
+        id: version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          version="${{ github.event.inputs.version }}"
+          if [ -z "$version" ]; then
+            version="latest"
+          fi
+          portable_build="${{ github.event.inputs.portable_build }}"
+          args=(scripts/build_portable.py --version "$version" --arch all --print-portable-version)
+          if [ -n "$portable_build" ]; then
+            args+=(--portable-build "$portable_build")
+          fi
+          portable_version="$(python "${args[@]}")"
+          echo "portable_version=$portable_version" >> "$GITHUB_OUTPUT"
+          echo "Portable release version: $portable_version"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PORTABLE_VERSION: ${{ steps.version.outputs.portable_version }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          zips=(dist/zed-portable-"$PORTABLE_VERSION"-windows-*.zip)
+          checksums=(dist/zed-portable-"$PORTABLE_VERSION"-windows-*.zip.sha256)
+          if [ "${#zips[@]}" -ne 2 ] || [ "${#checksums[@]}" -ne 2 ]; then
+            echo "Expected x86_64 and aarch64 zip and checksum files for $PORTABLE_VERSION" >&2
+            printf 'zips: %s\n' "${zips[*]-}" >&2
+            printf 'checksums: %s\n' "${checksums[*]-}" >&2
+            exit 1
+          fi
+          if gh release view "$PORTABLE_VERSION" >/dev/null 2>&1; then
+            echo "Release $PORTABLE_VERSION already exists; leaving it unchanged."
+            exit 0
+          fi
+          official_version="${PORTABLE_VERSION%.*}"
+          notes="$(printf '%s\n' \
+            "Portable Windows packages of official Zed ${official_version}." \
+            "" \
+            "This release redistributes unmodified official Zed binaries extracted from the official Windows installers." \
+            "Launch the editor with zed-portable.cmd so settings stay in the local data folder." \
+            "" \
+            "Assets:" \
+            "- zed-portable-${PORTABLE_VERSION}-windows-x86_64.zip" \
+            "- zed-portable-${PORTABLE_VERSION}-windows-aarch64.zip" \
+            "- matching .sha256 checksum files" \
+            "" \
+            "Zed remains licensed under GPL-3.0-or-later, with Apache-2.0 components where marked." \
+            "This project is unofficial and is not affiliated with Zed Industries.")"
+          gh release create "$PORTABLE_VERSION" \
+            "${zips[@]}" \
+            "${checksums[@]}" \
+            --title "Zed Portable ${PORTABLE_VERSION}" \
+            --notes "$notes" \
+            --target "$GITHUB_SHA"
