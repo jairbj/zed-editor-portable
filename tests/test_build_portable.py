@@ -28,6 +28,45 @@ class VersionTests(unittest.TestCase):
             build_portable.normalize_official_version("1.33")
         with self.assertRaises(build_portable.BuildError):
             build_portable.normalize_official_version("latest")
+        with self.assertRaises(build_portable.BuildError):
+            build_portable.normalize_official_version("1.33.0-pre")
+        with self.assertRaises(build_portable.BuildError):
+            build_portable.normalize_official_version("nightly")
+
+    def test_stable_release_rejects_drafts_and_prereleases(self) -> None:
+        self.assertTrue(
+            build_portable.is_stable_release({"draft": False, "prerelease": False})
+        )
+        self.assertFalse(
+            build_portable.is_stable_release({"draft": True, "prerelease": False})
+        )
+        self.assertFalse(
+            build_portable.is_stable_release({"draft": False, "prerelease": True})
+        )
+
+    def test_portable_release_covers_official_version(self) -> None:
+        self.assertTrue(
+            build_portable.portable_release_covers_official("1.33.0.0", "1.33.0")
+        )
+        self.assertTrue(
+            build_portable.portable_release_covers_official("1.33.0.1", "v1.33.0")
+        )
+        self.assertFalse(
+            build_portable.portable_release_covers_official("1.33.1.0", "1.33.0")
+        )
+        self.assertFalse(
+            build_portable.portable_release_covers_official("1.33.0", "1.33.0")
+        )
+        self.assertTrue(
+            build_portable.any_portable_release_covers_official(
+                ["1.32.2.0", "1.33.0.0"], "1.33.0"
+            )
+        )
+        self.assertFalse(
+            build_portable.any_portable_release_covers_official(
+                ["1.32.2.0"], "1.33.0"
+            )
+        )
 
     def test_default_portable_build_file_is_zero(self) -> None:
         self.assertEqual(build_portable.read_default_portable_build(ROOT), 0)
@@ -38,6 +77,14 @@ class VersionTests(unittest.TestCase):
         )
         self.assertTrue(args.print_portable_version)
         self.assertEqual(args.version, "1.33.0")
+
+    def test_print_official_version_and_covers_official_flags_are_accepted(self) -> None:
+        official_args = build_portable.parse_args(
+            ["--version", "latest", "--print-official-version"]
+        )
+        self.assertTrue(official_args.print_official_version)
+        covers_args = build_portable.parse_args(["--covers-official", "1.33.0"])
+        self.assertEqual(covers_args.covers_official, "1.33.0")
 
 
 class LayoutTests(unittest.TestCase):
